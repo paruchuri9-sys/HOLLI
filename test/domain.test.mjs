@@ -19,10 +19,10 @@ test('UPC does not authorize unknown pack assignment',()=>{
 });
 test('Close computes cents without floating-point drift',()=>{
  const observations=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}));
- const result=countShift({type:'CLOSE',cashier:'Jane',observations,online:'10.25',onlineCash:'1.10',lt:'0',ht:'0',noTax:'41.15'},boxes);
+ const result=countShift({type:'CLOSE',cashier:'Jane',observations,online:'10.25',onlineCash:'1.10',lt:'0',ht:'0',noTax:'41.05'},boxes);
  assert.equal(result.ok,true);
  assert.equal(result.pos.scratchCents,3200);
- assert.equal(result.pos.expectedCents,4125);
+ assert.equal(result.pos.expectedCents,4115);
  assert.equal(result.pos.overShortCents, -10);
 });
 test('OPEN checks differences but does not record sales',()=>{
