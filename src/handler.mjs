@@ -2,6 +2,7 @@ import {DynamoDBClient} from '@aws-sdk/client-dynamodb';
 import {DynamoDBDocumentClient,QueryCommand,TransactWriteCommand,GetCommand} from '@aws-sdk/lib-dynamodb';
 import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {resolveScan,countShift,BOX_COUNT} from './domain.mjs';
+import {inventoryPreview,inventorySubmit} from './inventory-api.mjs';
 const TABLE=process.env.TABLE_NAME;
 const STORE='STORE#OLLI';
 const ddb=DynamoDBDocumentClient.from(new DynamoDBClient({}),{marshallOptions:{removeUndefinedValues:true}});
@@ -41,14 +42,17 @@ async function submit(data,partial){
  if(!check.ok)return {error:'The counts need attention.',...check};
  // Defensive: only valid scan or manual observations may change inventory.
  const now=new Date().toISOString(),status=partial?'PARTIAL':'COMMITTED';
+ const lastState=partial?null:(await ddb.send(new GetCommand({TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},ConsistentRead:true}))).Item||null;
  const reason=partial?String(data.partialReason||'').trim():null;
  const tx=[{Put:{TableName:TABLE,Item:{PK:STORE,SK:'IDEMP#'+id,status,at:now},ConditionExpression:'attribute_not_exists(PK)'}},
  {Put:{TableName:TABLE,Item:{PK:STORE,SK:'SHIFT#'+now+'#'+id,id,status,type:String(data.type).toUpperCase(),cashier:String(data.cashier).trim(),at:now,notes:String(data.notes||'').slice(0,500),partialReason:reason,missing:check.missing,pos:check.pos,warnings:check.warnings,covered:check.covered}}}];
+ if(!partial)tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},UpdateExpression:'SET lastType = :type, lastAt = :at, lastId = :id',ConditionExpression:lastState?.lastAt?'lastAt = :priorAt':'attribute_not_exists(lastAt)',ExpressionAttributeValues:{':type':String(data.type).toUpperCase(),':at':now,':id':id,...(lastState?.lastAt?{':priorAt':lastState.lastAt}:{})}}});
  for(const row of check.rows){
   tx.push({Put:{TableName:TABLE,Item:{PK:'SHIFT#'+id,SK:'SCAN#'+String(row.box).padStart(2,'0'),...row,at:now},ConditionExpression:'attribute_not_exists(PK)'}});
   if(partial||row.source==='EMPTY_SLOT'||row.source==='ALREADY_SOLD_OUT')continue;
   const prior=boxes[row.box];
   if(!prior||prior.status!=='ACTIVE')continue;
+  if(row.source==='CONFIRMED_EMPTY')tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'BOOK#'+row.bookKey},UpdateExpression:'SET #status = :sold, soldOutAt = :at',ConditionExpression:'#status = :active',ExpressionAttributeNames:{'#status':'status'},ExpressionAttributeValues:{':sold':'SOLD_OUT',':active':'ACTIVE',':at':now}}});
   tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'BOX#'+String(row.box).padStart(2,'0')},
    UpdateExpression:'SET ticket = :next, updatedAt = :now, baselineVerified = :verified, #status = :status',
    ConditionExpression:'#bk = :book AND ticket = :prior AND #status = :active',
@@ -83,6 +87,9 @@ export const handler=async(event)=>{
   if(method==='POST'&&path==='/shift/check'){const b=parseBody(event),{boxes}=await load();return json(200,countShift(b,boxes,{partial:!!b.partial}))}
   if(method==='POST'&&path==='/shift/submit'){const r=await submit(parseBody(event),false);return json(r.error?422:200,r)}
   if(method==='POST'&&path==='/shift/partial'){const r=await submit(parseBody(event),true);return json(r.error?422:200,r)}
+  if(method==='GET'&&path==='/inventory/state'){const [books,games]=await Promise.all([queryStarts('BOOK#'),queryStarts('GAME#')]);return json(200,{books:books.map(({bookKey,game,upc,status,box,qty,receivedAt,activatedAt})=>({bookKey,game,upc,status,box,qty,receivedAt,activatedAt})),games:games.map(({game,upc,price,qty})=>({game,upc,price,qty}))})}
+  if(method==='POST'&&path==='/inventory/preview'){const b=parseBody(event);return json(200,await inventoryPreview(ddb,TABLE,b.action,b))}
+  if(method==='POST'&&path==='/inventory/submit'){const b=parseBody(event);return json(200,await inventorySubmit(ddb,TABLE,b.action,b))}
   return json(404,{error:'This action is not available yet.'});
  }catch(e){console.error('HOLLI request error',e.name,String(e.message||e));return json(400,{error:String(e.message||e)})}
 };
