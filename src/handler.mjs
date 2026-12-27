@@ -3,6 +3,7 @@ import {DynamoDBDocumentClient,QueryCommand,TransactWriteCommand,GetCommand} fro
 import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {resolveScan,countShift,BOX_COUNT} from './domain.mjs';
 import {inventoryPreview,inventorySubmit} from './inventory-api.mjs';
+import {writeGate} from './release-guard.mjs';
 const TABLE=process.env.TABLE_NAME;
 const STORE='STORE#OLLI';
 const ddb=DynamoDBDocumentClient.from(new DynamoDBClient({}),{marshallOptions:{removeUndefinedValues:true}});
@@ -78,6 +79,8 @@ export const handler=async(event)=>{
  try{
   const method=event.requestContext?.http?.method||event.httpMethod;
   const path=event.rawPath||event.path||'/';
+  const gate=writeGate(path);
+  if(!gate.allowed)return json(gate.status,{error:gate.error,unmet:gate.unmet});
   if(method==='GET'&&path==='/health')return json(200,{status:'ok'});
   if(method==='GET'&&path==='/state'){
    const state=await load();
