@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {resolveScan,countShift,parseLong,defaultQty} from '../src/domain.mjs';
 const raw=(g='924',p='123456',ticket='029')=>g+p+ticket+'1234567890';
+const registerReport={date:'2026-12-23',closeCash:'100',cash:'50',card:'50',check:'0',payOut:'0'};
 const boxes=Object.fromEntries(Array.from({length:16},(_,i)=>[i+1,{box:i+1,game:i===0?'924':String(800+i).padStart(3,'0'),prefix:i===0?'924123456':String(800+i).padStart(3,'0')+'123456',upc:'123456789012',qty:150,price:2,ticket:30,status:'ACTIVE'}]));
 test('exact 22-digit scans and ticket 000 is unsold',()=>{
  assert.equal(raw().length,22);
@@ -19,7 +20,7 @@ test('UPC does not authorize unknown pack assignment',()=>{
 });
 test('Close computes cents without floating-point drift',()=>{
  const observations=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}));
- const result=countShift({type:'CLOSE',cashier:'Jane',observations,online:'10.25',onlineCash:'1.10',lt:'0',ht:'0',noTax:'41.05'},boxes);
+ const result=countShift({type:'CLOSE',cashier:'Jane',observations,online:'10.25',onlineCash:'1.10',lt:'0',ht:'0',noTax:'41.05',registerReport},boxes);
  assert.equal(result.ok,true);
  assert.equal(result.pos.scratchCents,3200);
  assert.equal(result.pos.expectedCents,4115);
@@ -37,7 +38,7 @@ test('partial count is never marked as a completed shift',()=>{
 test('empty at Close counts final ticket, empty at Open requires correction',()=>{
  const b={...boxes};b[1]={...b[1],ticket:0};
  const rest=Array.from({length:15},(_,i)=>({box:i+2,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}));
- const close=countShift({type:'CLOSE',cashier:'Jane',observations:[{box:1,kind:'EMPTY',confirmSoldOut:true},...rest],online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0'},b);
+ const close=countShift({type:'CLOSE',cashier:'Jane',observations:[{box:1,kind:'EMPTY',confirmSoldOut:true},...rest],online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0',registerReport},b);
  assert.equal(close.rows.find(x=>x.box===1).sold,1);
  const open=countShift({type:'OPEN',cashier:'Jane',observations:[{box:1,kind:'EMPTY'},...rest]},b);
  assert.equal(open.ok,false);
@@ -47,7 +48,7 @@ test('quantity defaults preserved',()=>{assert.equal(defaultQty(1),200);assert.e
 test('legacy seeded positions cannot authorize a financial Close',()=>{
  const unverified={...boxes,1:{...boxes[1],baselineVerified:false}};
  const observations=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}));
- const r=countShift({type:'CLOSE',cashier:'Jane',observations,online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0'},unverified);
+ const r=countShift({type:'CLOSE',cashier:'Jane',observations,online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0',registerReport},unverified);
  assert.equal(r.ok,false);assert.match(r.errors.join(' '),/verified opening position/);
 });
 
@@ -60,7 +61,7 @@ test('missing previous Close requires review before a new Open',()=>{
 });
 test('a Close without the preceding Open cannot post sales',()=>{
  const obs=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'029',reason:'Scanner unavailable'}));
- const blocked=countShift({type:'CLOSE',cashier:'Jane',observations:obs,online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0'},boxes,{lastShiftType:'CLOSE'});
+ const blocked=countShift({type:'CLOSE',cashier:'Jane',observations:obs,online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0',registerReport},boxes,{lastShiftType:'CLOSE'});
  assert.equal(blocked.ok,false);
  assert.match(blocked.errors.join(' '),/verified Open count/);
 });
