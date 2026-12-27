@@ -9,7 +9,7 @@
 | 16-box any-order scanning | Implemented in prototype frontend and API |
 | Unknown long barcode requests short UPC | Implemented; UPC alone cannot assign box |
 | Manual / empty / partial count | Implemented in first-pass API |
-| Open / Close POS cent arithmetic | Implemented in first-pass API |
+| Open / Close POS cent arithmetic | Implemented in first-pass API |\n| Daily register closing report | Added separate fields, validation, printable summary, stored report and recent-history reprint; device/integration testing pending |
 | Idempotency / conditional box update | Implemented as DynamoDB transaction scaffolding; needs integration tests |
 | Verification workflow | Added; require green CI |
 | Deployment workflow | Added; manual only; requires AWS role and secret |
