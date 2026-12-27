@@ -1,0 +1,60 @@
+name: HOLLI AWS Deployment Readiness
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/deployment-readiness.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    environment: aws-pilot
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify required AWS settings (no secrets printed)
+        id: settings
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          STORE_ACCESS_KEY: ${{ secrets.STORE_ACCESS_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          if [[ ! "$AWS_ROLE_ARN" =~ ^arn:aws:iam::[0-9]{12}:role/.+ ]]; then
+            echo "::error::Missing/invalid aws-pilot environment variable AWS_ROLE_ARN"; failed=1
+          else
+            echo "AWS_ROLE_ARN is configured."
+          fi
+          if [[ -z "$AWS_REGION" ]]; then
+            echo "::warning::AWS_REGION is not set; using us-east-1."
+          fi
+          if [[ ${#STORE_ACCESS_KEY} -lt 20 ]]; then
+            echo "::error::Missing/invalid aws-pilot environment secret STORE_ACCESS_KEY (minimum 20 characters)."; failed=1
+          else
+            echo "STORE_ACCESS_KEY is present (value not printed)."
+          fi
+          exit "$failed"
+      - name: Verify GitHub OIDC assumption
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          role-session-name: HOLLI-Preflight
+      - name: Identify AWS account and validate template (read only)
+        env:
+          EXPECTED_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "AWS account: $account"
+          if [[ -n "$EXPECTED_ACCOUNT_ID" && "$account" != "$EXPECTED_ACCOUNT_ID" ]]; then
+            echo "::error::Connected AWS account does not match the configured AWS_ACCOUNT_ID."
+            exit 1
+          fi
+          aws cloudformation validate-template --template-body file://infrastructure/template.yaml --output json >/dev/null
+          echo "AWS OIDC is authorized and the CloudFormation template passed basic validation."
+          echo "No AWS resources were created or changed."
