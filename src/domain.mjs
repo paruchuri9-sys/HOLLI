@@ -92,6 +92,10 @@ export function countShift(input,boxes,{partial=false,lastShiftType=null}={}){
    pos={scratchCents:scratch,onlineCents:online,cashesCents:cashes,expectedCents:expected,noTaxCents:noTax,overShortCents:noTax-expected};
   }catch(e){errors.push(e.message)}
  }
+ if(type==='CLOSE'&&partial&&input.registerReport){
+  const closing=calculateClosingReport(input.registerReport,input.noTax,{allowIncomplete:true});
+  register=closing.report;errors.push(...closing.errors);warnings.push(...closing.warnings);
+ }
  if(partial&&String(input.partialReason||'').trim().length<3)errors.push('A reason is needed to save a partial count.');
  return {ok:errors.length===0,errors,warnings,differences,rows,missing,pos,register,partial,covered:seen.size};
 }
