@@ -46,7 +46,7 @@ async function submit(data,partial){
  const lastState=partial?null:observedState;
  const reason=partial?String(data.partialReason||'').trim():null;
  const tx=[{Put:{TableName:TABLE,Item:{PK:STORE,SK:'IDEMP#'+id,status,at:now},ConditionExpression:'attribute_not_exists(PK)'}},
- {Put:{TableName:TABLE,Item:{PK:STORE,SK:'SHIFT#'+now+'#'+id,id,status,type:String(data.type).toUpperCase(),cashier:String(data.cashier).trim(),at:now,notes:String(data.notes||'').slice(0,500),partialReason:reason,missing:check.missing,pos:check.pos,warnings:check.warnings,acknowledgedDifferences:!!data.acknowledgedDifferences,covered:check.covered}}}];
+ {Put:{TableName:TABLE,Item:{PK:STORE,SK:'SHIFT#'+now+'#'+id,id,status,type:String(data.type).toUpperCase(),cashier:String(data.cashier).trim(),at:now,notes:String(data.notes||'').slice(0,500),partialReason:reason,missing:check.missing,pos:check.pos,warnings:check.warnings,differences:check.differences,acknowledgedDifferences:!!data.acknowledgedDifferences,covered:check.covered}}}];
  if(!partial)tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},UpdateExpression:'SET lastType = :type, lastAt = :at, lastId = :id',ConditionExpression:lastState?.lastAt?'lastAt = :priorAt':'attribute_not_exists(lastAt)',ExpressionAttributeValues:{':type':String(data.type).toUpperCase(),':at':now,':id':id,...(lastState?.lastAt?{':priorAt':lastState.lastAt}:{})}}});
  for(const row of check.rows){
   tx.push({Put:{TableName:TABLE,Item:{PK:'SHIFT#'+id,SK:'SCAN#'+String(row.box).padStart(2,'0'),...row,at:now},ConditionExpression:'attribute_not_exists(PK)'}});
@@ -55,10 +55,10 @@ async function submit(data,partial){
   if(!prior||prior.status!=='ACTIVE')continue;
   if(row.source==='CONFIRMED_EMPTY')tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'BOOK#'+row.bookKey},UpdateExpression:'SET #status = :sold, soldOutAt = :at',ConditionExpression:'#status = :active',ExpressionAttributeNames:{'#status':'status'},ExpressionAttributeValues:{':sold':'SOLD_OUT',':active':'ACTIVE',':at':now}}});
   tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'BOX#'+String(row.box).padStart(2,'0')},
-   UpdateExpression:'SET ticket = :next, updatedAt = :now, baselineVerified = :verified, #status = :status',
+   UpdateExpression:'SET ticket = :next, updatedAt = :now, baselineVerified = :verified, lastCountAt = :now, lastCountType = :type, lastCountSource = :source, #status = :status'+(row.source==='SCAN_LONG'?', lastActualScanAt = :now, lastActualScanType = :type':''),
    ConditionExpression:'#bk = :book AND ticket = :prior AND #status = :active',
    ExpressionAttributeNames:{'#bk':'bookKey','#status':'status'},
-   ExpressionAttributeValues:{':next':row.ticket,':prior':prior.ticket,':book':row.bookKey,':active':'ACTIVE',':status':row.source==='CONFIRMED_EMPTY'?'SOLD_OUT':'ACTIVE',':verified':true,':now':now}}});
+   ExpressionAttributeValues:{':next':row.ticket,':prior':prior.ticket,':book':row.bookKey,':active':'ACTIVE',':status':row.source==='CONFIRMED_EMPTY'?'SOLD_OUT':'ACTIVE',':verified':true,':type':String(data.type).toUpperCase(),':source':row.source,':now':now}}});
  }
  if(tx.length>100)throw Error('The shift transaction is too large.');
  try{await ddb.send(new TransactWriteCommand({TransactItems:tx,ClientRequestToken:id.slice(0,36)}))}
