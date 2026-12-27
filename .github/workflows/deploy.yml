@@ -1,0 +1,38 @@
+name: Deploy HOLLI pilot to AWS
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+concurrency: holli-deploy
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: aws-pilot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --omit=dev --no-audit --no-fund
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - name: Package and deploy
+        env:
+          STORE_ACCESS_KEY: ${{ secrets.STORE_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          test ${#STORE_ACCESS_KEY} -ge 20
+          BUCKET="holli-build-$(aws sts get-caller-identity --query Account --output text)-${{ vars.AWS_REGION || 'us-east-1' }}"
+          aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null || aws s3api create-bucket --bucket "$BUCKET"
+          aws cloudformation package --template-file infrastructure/template.yaml --s3-bucket "$BUCKET" --output-template-file packaged.yaml
+          aws cloudformation deploy --template-file packaged.yaml --stack-name holli-pilot --capabilities CAPABILITY_IAM CAPABILITY_AUTO_EXPAND --parameter-overrides "StoreAccessKey=$STORE_ACCESS_KEY" --no-fail-on-empty-changeset
+          API_URL="$(aws cloudformation describe-stacks --stack-name holli-pilot --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue' --output text)"
+          WEB_BUCKET="$(aws cloudformation describe-stacks --stack-name holli-pilot --query 'Stacks[0].Outputs[?OutputKey==`WebBucketName`].OutputValue' --output text)"
+          DIST="$(aws cloudformation describe-stacks --stack-name holli-pilot --query 'Stacks[0].Outputs[?OutputKey==`DistributionId`].OutputValue' --output text)"
+          printf '{"apiUrl":"%s"}\n' "$API_URL" > web/config.json
+          aws s3 sync web/ "s3://$WEB_BUCKET/" --delete
+          aws cloudfront create-invalidation --distribution-id "$DIST" --paths '/*'
