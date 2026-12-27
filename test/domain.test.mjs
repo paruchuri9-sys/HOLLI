@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {resolveScan,countShift,parseLong,defaultQty} from '../src/domain.mjs';
+const raw=(g='924',p='123456',ticket='029')=>g+p+ticket+'1234567890';
+const boxes=Object.fromEntries(Array.from({length:16},(_,i)=>[i+1,{box:i+1,game:i===0?'924':String(800+i).padStart(3,'0'),prefix:i===0?'924123456':String(800+i).padStart(3,'0')+'123456',upc:'123456789012',qty:150,price:2,ticket:30,status:'ACTIVE'}]));
+test('exact 22-digit scans and ticket 000 is unsold',()=>{
+ assert.equal(raw().length,22);
+ assert.equal(parseLong(raw('924','123456','000')).ticket,0);
+ assert.equal(resolveScan(raw('924','123456','000'),'',boxes).ticket,0);
+ assert.equal(parseLong('123').status,'BAD_SCAN');
+});
+test('arbitrary order resolves to pack-based box',()=>assert.equal(resolveScan(raw(),' ',boxes).status,'BAD_SCAN'));
+test('recognized scan matches and unknown requests short UPC',()=>{
+ assert.equal(resolveScan(raw(),null,boxes).box,1);
+ assert.equal(resolveScan(raw('777','123456','001'),null,boxes).status,'SHORT_NEEDED');
+});
+test('UPC does not authorize unknown pack assignment',()=>{
+ assert.equal(resolveScan(raw('777','123456','001'),'123456789012',boxes,{'123456789012':'777'}).status,'NOT_ACTIVE');
+});
+test('Close computes cents without floating-point drift',()=>{
+ const observations=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}));
+ const result=countShift({type:'CLOSE',cashier:'Jane',observations,online:'10.25',onlineCash:'1.10',lt:'0',ht:'0',noTax:'41.15'},boxes);
+ assert.equal(result.ok,true);
+ assert.equal(result.pos.scratchCents,3200);
+ assert.equal(result.pos.expectedCents,4125);
+ assert.equal(result.pos.overShortCents, -10);
+});
+test('OPEN checks differences but does not record sales',()=>{
+ const observations=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}));
+ const r=countShift({type:'OPEN',cashier:'Jane',observations},boxes);
+ assert.equal(r.ok,true);assert.equal(r.pos,null);
+});
+test('partial count is never marked as a completed shift',()=>{
+ const r=countShift({type:'CLOSE',cashier:'Jane',observations:[{box:1,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}],partialReason:'Store closing'},boxes,{partial:true});
+ assert.equal(r.ok,true);assert.equal(r.partial,true);assert.equal(r.covered,1);assert.equal(r.pos,null);
+});
+test('empty at Close counts final ticket, empty at Open requires correction',()=>{
+ const b={...boxes};b[1]={...b[1],ticket:0};
+ const rest=Array.from({length:15},(_,i)=>({box:i+2,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}));
+ const close=countShift({type:'CLOSE',cashier:'Jane',observations:[{box:1,kind:'EMPTY',confirmSoldOut:true},...rest],online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0'},b);
+ assert.equal(close.rows.find(x=>x.box===1).sold,1);
+ const open=countShift({type:'OPEN',cashier:'Jane',observations:[{box:1,kind:'EMPTY'},...rest]},b);
+ assert.equal(open.ok,false);
+});
+test('quantity defaults preserved',()=>{assert.equal(defaultQty(1),200);assert.equal(defaultQty(5),60);assert.equal(defaultQty(20),30)});
