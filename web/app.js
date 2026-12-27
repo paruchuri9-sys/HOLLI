@@ -6,7 +6,7 @@ const DRAFT='HOLLI-DRAFT-v1';
 const type=()=>document.querySelector('input[name="type"]:checked').value;
 function show(id,visible){$(id).classList.toggle('hidden',!visible)}
 function message(text,kind=''){const el=$('scan-message');el.textContent=text;el.className='message '+kind}
-function recheck(){checked=null;show('print-close',false);previewRegister();show('difference-details',false);$('check').textContent='Check Counts';$('summary').textContent='';show('summary',false);draft();draw()}
+function recheck(){checked=null;show('print-close',false);$('print-close').textContent='Print Closing Report';previewRegister();show('difference-details',false);$('check').textContent='Check Counts';$('summary').textContent='';show('summary',false);draft();draw()}
 function draft(){
  const d={cashier:$('cashier').value,type:type(),observations,notes:$('notes').value,pos:Object.fromEntries(FIELDS.map(k=>[k,$(k).value])),register:Object.fromEntries(REGISTER_FIELDS.map(k=>[k,$(k).value]))};
  localStorage.setItem(DRAFT,JSON.stringify(d));
@@ -42,10 +42,10 @@ function previewRegister(){
  $('register-preview').textContent='Total (T): '+fmt(total)+'\nOver/Short (T − C): '+fmt(over)+(r.payOut.trim()===''?'\nPay Out was left blank. $0 is assumed for the preview; no Pay Out amount will be recorded.':'');
  return {total,over,payoutNotEntered:r.payOut.trim()===''};
 }
-function renderPrintReport(register,pos){
+function renderPrintReport(register,pos,cashierName=$('cashier').value.trim()){
  const report=$('print-report');report.replaceChildren();
  const heading=document.createElement('h2');heading.textContent='OLLI Liquor | Daily Closing Report';report.append(heading);
- const note=document.createElement('p');note.textContent='Date: '+(register?.date||'')+'    Name: '+$('cashier').value.trim();report.append(note);
+ const note=document.createElement('p');note.textContent='Date: '+(register?.date||'')+ '    Name: '+cashierName;report.append(note);
  const labels=[['Close Cash (C)',register?.closeCashCents],['Cash',register?.cashCents],['Card',register?.cardCents],['Check',register?.checkCents],['Pay Out',register?.payOutCents],['Total (T)',register?.totalCents],['Over/Short (T − C)',register?.overShortCents],['No Tax',register?.noTaxCents]];
  const table=document.createElement('table');for(const [name,val] of labels){const tr=document.createElement('tr'),th=document.createElement('th'),td=document.createElement('td');th.textContent=name;td.textContent=fmt(val??null);tr.append(th,td);table.append(tr)}report.append(table);
  const warning=document.createElement('p');warning.textContent=register?.payOutNotEntered?'Pay Out was not entered. A zero-dollar payout was assumed only for the total calculation.':'';report.append(warning);
@@ -117,8 +117,21 @@ async function savePartial(){
   message('Partial count was saved for review.');show('partial-panel',false);alert('Partial count was saved for review.');
  }catch(e){message(e.message,'error')}
 }
+function showRecentReports(recent){
+ const host=$('recent-close-list');host.replaceChildren();
+ const reports=(recent||[]).filter(r=>r.type==='CLOSE'&&r.status==='COMMITTED'&&r.register);
+ show('recent-close-panel',type()==='CLOSE');
+ if(!reports.length){const p=document.createElement('p');p.textContent='No saved closing reports were found.';host.append(p);return}
+ for(const r of reports){
+  const line=document.createElement('div');line.className='recent-line';
+  const label=document.createElement('span');label.textContent=(r.register.date||'Date not recorded')+' · '+r.cashier+' · Total '+fmt(r.register.totalCents);
+  const btn=document.createElement('button');btn.className='secondary';btn.type='button';btn.textContent='View / Print';
+  btn.onclick=()=>{renderPrintReport(r.register,r.pos,r.cashier);show('print-close',true);$('print-close').textContent='Print Saved Report';message('Saved closing report was opened for printing.')};
+  line.append(label,btn);host.append(line);
+ }
+}
 async function load(){
- const state=await request('/state');boxes=state.boxes||{};draw();
+ const state=await request('/state');boxes=state.boxes||{};showRecentReports(state.recent||[]);draw();
 }
 async function start(){
  try{const config=await fetch('config.json',{cache:'no-store'}).then(x=>x.json());apiUrl=String(config.apiUrl||'').replace(/\/$/,'');if(!apiUrl)throw Error('The server address has not been configured.');
@@ -138,7 +151,7 @@ async function start(){
  $('check').onclick=checkOrSubmit;$('partial').onclick=()=>show('partial-panel',true);$('cancel-partial').onclick=()=>show('partial-panel',false);$('confirm-partial').onclick=savePartial;
  $('ack').addEventListener('change',recheck);
  for(const field of ['cashier','notes',...FIELDS,...REGISTER_FIELDS])$(field).addEventListener('input',recheck);
- document.querySelectorAll('input[name="type"]').forEach(r=>r.addEventListener('change',()=>{show('pos-panel',type()==='CLOSE');show('register-panel',type()==='CLOSE');recheck()}));
+ document.querySelectorAll('input[name="type"]').forEach(r=>r.addEventListener('change',()=>{show('pos-panel',type()==='CLOSE');show('register-panel',type()==='CLOSE');show('recent-close-panel',type()==='CLOSE');recheck()}));
  $('print-close').onclick=()=>window.print();
  $('scan').focus();
 }
