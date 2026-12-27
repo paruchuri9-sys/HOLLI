@@ -14,10 +14,23 @@
 <section class="right">
 <div class="panel"><div class="progress-head"><h2 id="count">0 of 16 done</h2><strong id="left">16 left</strong></div><div class="track"><div id="bar" class="bar"></div></div><div id="grid" class="grid"></div><p id="selected-label" class="muted">Box 1 is selected.</p><div class="legend"><span>⬜ Not scanned</span><span>🟩 Scanned</span><span>🟦 By hand</span><span>🟨 Empty</span><span>🟥 Needs help</span></div></div>
 <div id="pos-panel" class="panel hidden"><h2>POS amounts</h2><p class="muted">Every amount is needed for Close, including $0.00.</p><div class="pos-grid"><label>Online Sales <input id="online" inputmode="decimal" placeholder="Not entered"></label><label>Online Cashes <input id="onlineCash" inputmode="decimal" placeholder="Not entered"></label><label>LT Cashes <input id="lt" inputmode="decimal" placeholder="Not entered"></label><label>HT Cashes <input id="ht" inputmode="decimal" placeholder="Not entered"></label><label>No Tax / POS <input id="noTax" inputmode="decimal" placeholder="Not entered"></label></div></div>
+<div id="register-panel" class="panel hidden">
+<h2>Daily Closing Report</h2><p class="muted">The register report is separate from lottery totals. The date and cashier will be saved with the shift.</p>
+<div class="pos-grid">
+<label>Report Date <input id="report-date" type="date"></label>
+<label>Close Cash (C) <input id="closeCash" inputmode="decimal" placeholder="Not entered"></label>
+<label>Cash <input id="cash" inputmode="decimal" placeholder="Not entered"></label>
+<label>Card <input id="card" inputmode="decimal" placeholder="Not entered"></label>
+<label>Check <input id="checkAmount" inputmode="decimal" placeholder="Not entered"></label>
+<label>Pay Out <span class="muted">(optional)</span><input id="payOut" inputmode="decimal" placeholder="Not entered"></label>
+</div>
+<p class="muted">No Tax / POS is entered in the POS amounts above and will also appear on this report.</p>
+<div id="register-preview" class="message">Total (T) and Over/Short (T − C) will be calculated.</div>
+</div>
 <div id="summary" class="panel hidden" role="status" aria-live="polite"></div><div id="difference-details" class="panel hidden"></div><div id="ack-panel" class="panel hidden"><label><input type="checkbox" id="ack" style="width:auto;display:inline"> The ticket differences or missing previous Close were reviewed.</label></div>
-<div class="actions"><button id="check" class="primary">Check Counts</button><button id="partial" class="secondary">Save Partial</button></div>
+<div class="actions"><button id="print-close" class="secondary hidden" type="button">Print Closing Report</button><button id="check" class="primary">Check Counts</button><button id="partial" class="secondary">Save Partial</button></div>
 <div id="partial-panel" class="panel hidden"><h3>Save Partial</h3><label>Why is the count incomplete? <input id="partial-reason" placeholder="Reason"></label><button id="confirm-partial" class="secondary">Save Partial Count</button><button id="cancel-partial" class="link-button">Cancel</button></div>
 </section>
 </div>
-<footer>Changes are saved only after submission. Pending scans are held on this device.</footer>
+<section id="print-report" class="hidden" aria-label="Printable daily closing report"></section><footer>Changes are saved only after submission. Pending scans are held on this device.</footer>
 </main><script type="module" src="app.js"></script></body></html>
