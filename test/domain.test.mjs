@@ -9,7 +9,7 @@ test('exact 22-digit scans and ticket 000 is unsold',()=>{
  assert.equal(resolveScan(raw('924','123456','000'),'',boxes).ticket,0);
  assert.equal(parseLong('123').status,'BAD_SCAN');
 });
-test('arbitrary order resolves to pack-based box',()=>assert.equal(resolveScan(raw(),' ',boxes).status,'BAD_SCAN'));
+test('arbitrary order resolves to the correct assigned box',()=>{assert.equal(resolveScan(raw('815','123456','027'),null,boxes).box,16);assert.equal(resolveScan(raw('801','123456','045'),null,boxes).box,2);});
 test('recognized scan matches and unknown requests short UPC',()=>{
  assert.equal(resolveScan(raw(),null,boxes).box,1);
  assert.equal(resolveScan(raw('777','123456','001'),null,boxes).status,'SHORT_NEEDED');
@@ -43,3 +43,10 @@ test('empty at Close counts final ticket, empty at Open requires correction',()=
  assert.equal(open.ok,false);
 });
 test('quantity defaults preserved',()=>{assert.equal(defaultQty(1),200);assert.equal(defaultQty(5),60);assert.equal(defaultQty(20),30)});
+
+test('legacy seeded positions cannot authorize a financial Close',()=>{
+ const unverified={...boxes,1:{...boxes[1],baselineVerified:false}};
+ const observations=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}));
+ const r=countShift({type:'CLOSE',cashier:'Jane',observations,online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0'},unverified);
+ assert.equal(r.ok,false);assert.match(r.errors.join(' '),/verified opening position/);
+});
