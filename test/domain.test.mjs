@@ -50,3 +50,17 @@ test('legacy seeded positions cannot authorize a financial Close',()=>{
  const r=countShift({type:'CLOSE',cashier:'Jane',observations,online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0'},unverified);
  assert.equal(r.ok,false);assert.match(r.errors.join(' '),/verified opening position/);
 });
+
+test('missing previous Close requires review before a new Open',()=>{
+ const obs=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'030',reason:'Scanner unavailable'}));
+ const blocked=countShift({type:'OPEN',cashier:'Jane',observations:obs},boxes,{lastShiftType:'OPEN'});
+ assert.equal(blocked.ok,false);
+ const reviewed=countShift({type:'OPEN',cashier:'Jane',acknowledgedDifferences:true,observations:obs},boxes,{lastShiftType:'OPEN'});
+ assert.equal(reviewed.ok,true);
+});
+test('a Close without the preceding Open cannot post sales',()=>{
+ const obs=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'029',reason:'Scanner unavailable'}));
+ const blocked=countShift({type:'CLOSE',cashier:'Jane',observations:obs,online:'0',onlineCash:'0',lt:'0',ht:'0',noTax:'0'},boxes,{lastShiftType:'CLOSE'});
+ assert.equal(blocked.ok,false);
+ assert.match(blocked.errors.join(' '),/verified Open count/);
+});
