@@ -12,3 +12,5 @@
  #print-report td{text-align:right;font-variant-numeric:tabular-nums}
  #print-report p{margin:12px 0;line-height:1.5}
 }
+
+.recent-line{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid #e2e9f1;padding:10px 0}.recent-line span{font-weight:600}.recent-line button{white-space:nowrap}
