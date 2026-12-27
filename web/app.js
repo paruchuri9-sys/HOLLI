@@ -31,7 +31,7 @@ async function request(path,body){
  const result=await r.json();if(!r.ok)throw Error(result.error||'Connection failed');return result;
 }
 function payload(extra={}){
- return {cashier:$('cashier').value.trim(),type:type(),notes:$('notes').value,observations:Object.values(observations),...Object.fromEntries(FIELDS.map(k=>[k,$(k).value])),...extra};
+ return {cashier:$('cashier').value.trim(),type:type(),notes:$('notes').value,acknowledgedDifferences:$('ack').checked,observations:Object.values(observations),...Object.fromEntries(FIELDS.map(k=>[k,$(k).value])),...extra};
 }
 async function processScan(raw,upc){
  if(working)return;working=true;
@@ -63,13 +63,14 @@ async function checkOrSubmit(){
    const r=await request('/shift/check',data);
    show('summary',true);
    $('summary').textContent=(r.errors.length?'Needs attention:\n'+r.errors.join('\n'):'All counts were checked.')+(r.warnings.length?'\n\nReview:\n'+r.warnings.join('\n'):'')+(r.pos?'\n\nScratch-off $'+(r.pos.scratchCents/100).toFixed(2)+'\nExpected $'+(r.pos.expectedCents/100).toFixed(2)+'\nOver / Short $'+(r.pos.overShortCents/100).toFixed(2):'');
+   show('ack-panel',r.errors.some(e=>e.includes('acknowledged')||e.includes('reviewed'))||r.warnings.some(w=>w.includes('last saved position')));
    if(r.ok){checked=crypto.randomUUID();$('check').textContent='Submit Shift';message('Counts were checked. Submit may now be selected.')}else message('Some counts need attention.','warning');
   }else{
    const result=await request('/shift/submit',{...data,requestId:checked});
    if(result.error)throw Error(result.errors?.join('; ')||result.error);
    message('Shift was saved.','');
    alert('Shift was saved.');
-   observations={};checked=null;localStorage.removeItem(DRAFT);$('check').textContent='Check Counts';show('summary',false);for(const k of FIELDS)$(k).value='';await load();
+   observations={};checked=null;$('ack').checked=false;show('ack-panel',false);localStorage.removeItem(DRAFT);$('check').textContent='Check Counts';show('summary',false);for(const k of FIELDS)$(k).value='';await load();
   }
  }catch(e){message(e.message,'error')}finally{working=false}
 }
@@ -100,6 +101,7 @@ async function start(){
  $('save-empty').onclick=()=>{if(boxes[selected]?.status==='ACTIVE'&&(type()!=='CLOSE'||!$('confirm-sold').checked))return message('A sold-out book must be confirmed at Close.','warning');observations[selected]={box:selected,kind:'EMPTY',confirmSoldOut:!!$('confirm-sold').checked};show('empty-edit',false);$('confirm-sold').checked=false;message('Box '+selected+' was marked empty.');recheck()};
  $('rescan').onclick=()=>{delete observations[selected];recheck();message('Box '+selected+' is ready to be scanned.');$('scan').focus()};
  $('check').onclick=checkOrSubmit;$('partial').onclick=()=>show('partial-panel',true);$('cancel-partial').onclick=()=>show('partial-panel',false);$('confirm-partial').onclick=savePartial;
+ $('ack').addEventListener('change',recheck);
  for(const field of ['cashier','notes',...FIELDS])$(field).addEventListener('input',recheck);
  document.querySelectorAll('input[name="type"]').forEach(r=>r.addEventListener('change',()=>{show('pos-panel',type()==='CLOSE');recheck()}));
  $('scan').focus();
