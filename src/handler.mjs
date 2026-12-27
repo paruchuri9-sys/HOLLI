@@ -46,7 +46,7 @@ async function submit(data,partial){
  const lastState=partial?null:observedState;
  const reason=partial?String(data.partialReason||'').trim():null;
  const tx=[{Put:{TableName:TABLE,Item:{PK:STORE,SK:'IDEMP#'+id,status,at:now},ConditionExpression:'attribute_not_exists(PK)'}},
- {Put:{TableName:TABLE,Item:{PK:STORE,SK:'SHIFT#'+now+'#'+id,id,status,type:String(data.type).toUpperCase(),cashier:String(data.cashier).trim(),at:now,notes:String(data.notes||'').slice(0,500),partialReason:reason,missing:check.missing,pos:check.pos,warnings:check.warnings,differences:check.differences,acknowledgedDifferences:!!data.acknowledgedDifferences,covered:check.covered}}}];
+ {Put:{TableName:TABLE,Item:{PK:STORE,SK:'SHIFT#'+now+'#'+id,id,status,type:String(data.type).toUpperCase(),cashier:String(data.cashier).trim(),at:now,notes:String(data.notes||'').slice(0,500),partialReason:reason,missing:check.missing,pos:check.pos,register:check.register,warnings:check.warnings,differences:check.differences,acknowledgedDifferences:!!data.acknowledgedDifferences,covered:check.covered}}}];
  if(!partial)tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},UpdateExpression:'SET lastType = :type, lastAt = :at, lastId = :id',ConditionExpression:lastState?.lastAt?'lastAt = :priorAt':'attribute_not_exists(lastAt)',ExpressionAttributeValues:{':type':String(data.type).toUpperCase(),':at':now,':id':id,...(lastState?.lastAt?{':priorAt':lastState.lastAt}:{})}}});
  for(const row of check.rows){
   tx.push({Put:{TableName:TABLE,Item:{PK:'SHIFT#'+id,SK:'SCAN#'+String(row.box).padStart(2,'0'),...row,at:now},ConditionExpression:'attribute_not_exists(PK)'}});
@@ -70,7 +70,7 @@ async function submit(data,partial){
   }
   throw e;
  }
- return {id,status,pos:check.pos,covered:check.covered,missing:check.missing};
+ return {id,status,pos:check.pos,register:check.register,covered:check.covered,missing:check.missing};
 }
 export const handler=async(event)=>{
  if((event.requestContext?.http?.method||event.httpMethod)==='OPTIONS')return json(204,{});
@@ -82,7 +82,7 @@ export const handler=async(event)=>{
   if(method==='GET'&&path==='/state'){
    const state=await load();
    const [recent,lastShiftState]=await Promise.all([queryStarts('SHIFT#'),ddb.send(new GetCommand({TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},ConsistentRead:true}))]);
-   return json(200,{...state,shiftContext:{lastType:lastShiftState.Item?.lastType||null,lastAt:lastShiftState.Item?.lastAt||null},recent:recent.slice(-12).reverse().map(({id,type,cashier,status,at,pos})=>({id,type,cashier,status,at,pos}))});
+   return json(200,{...state,shiftContext:{lastType:lastShiftState.Item?.lastType||null,lastAt:lastShiftState.Item?.lastAt||null},recent:recent.slice(-12).reverse().map(({id,type,cashier,status,at,pos,register})=>({id,type,cashier,status,at,pos,register}))});
   }
   if(method==='POST'&&path==='/scan/resolve'){const b=parseBody(event),{boxes,knownUpcs}=await load();return json(200,resolveScan(b.raw,b.upc,boxes,knownUpcs))}
   if(method==='POST'&&path==='/shift/check'){const b=parseBody(event),{boxes}=await load();const state=await ddb.send(new GetCommand({TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},ConsistentRead:true}));return json(200,countShift(b,boxes,{partial:!!b.partial,lastShiftType:state.Item?.lastType||null}))}
