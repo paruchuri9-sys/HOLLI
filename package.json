@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/domain.mjs && node --check src/handler.mjs && node --check web/app.js && node --check scripts/prepare-import.mjs && node --check scripts/import-manifest.mjs && node --check src/inventory.mjs && node --check src/inventory-api.mjs"
+    "check": "node --check src/domain.mjs && node --check src/handler.mjs && node --check web/app.js && node --check scripts/prepare-import.mjs && node --check scripts/import-manifest.mjs && node --check src/inventory.mjs && node --check src/inventory-api.mjs && node --check web/inventory.js"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.900.0",
