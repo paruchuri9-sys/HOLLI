@@ -1,0 +1,88 @@
+import {DynamoDBClient} from '@aws-sdk/client-dynamodb';
+import {DynamoDBDocumentClient,QueryCommand,TransactWriteCommand,GetCommand} from '@aws-sdk/lib-dynamodb';
+import {randomUUID,timingSafeEqual} from 'node:crypto';
+import {resolveScan,countShift,BOX_COUNT} from './domain.mjs';
+const TABLE=process.env.TABLE_NAME;
+const STORE='STORE#OLLI';
+const ddb=DynamoDBDocumentClient.from(new DynamoDBClient({}),{marshallOptions:{removeUndefinedValues:true}});
+const json=(status,body)=>({statusCode:status,headers:{'content-type':'application/json','cache-control':'no-store','access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-store-key','access-control-allow-methods':'GET,POST,OPTIONS'},body:JSON.stringify(body)});
+const unauthorized=()=>json(401,{error:'Store access is required.'});
+function authenticated(event){
+ const wanted=String(process.env.STORE_ACCESS_KEY||'');
+ if(wanted.length<20)return false;
+ const supplied=String(event.headers?.['x-store-key']||event.headers?.['X-Store-Key']||'');
+ const a=Buffer.from(wanted),b=Buffer.from(supplied);
+ return a.length===b.length&&timingSafeEqual(a,b);
+}
+async function queryStarts(prefix){
+ const result=await ddb.send(new QueryCommand({TableName:TABLE,KeyConditionExpression:'PK = :pk AND begins_with(SK,:sk)',ExpressionAttributeValues:{':pk':STORE,':sk':prefix},ConsistentRead:true}));
+ if(result.LastEvaluatedKey)throw Error('Store record limit was exceeded; pagination is required.');
+ return result.Items||[];
+}
+async function load(){
+ const [boxItems,gameItems]=await Promise.all([queryStarts('BOX#'),queryStarts('GAME#')]);
+ const boxes={};
+ for(let n=1;n<=BOX_COUNT;n++)boxes[n]={box:n,status:'EMPTY',ticket:null};
+ for(const b of boxItems)boxes[Number(b.box)]={...b,box:Number(b.box)};
+ const knownUpcs=Object.fromEntries(gameItems.filter(x=>x.upc&&x.game).map(x=>[String(x.upc),String(x.game)]));
+ return {boxes,knownUpcs};
+}
+function parseBody(event){try{return JSON.parse(event.body||'{}')}catch{throw Error('The request could not be read. Please retry.')}}
+function validId(value){if(!/^[a-f\d-]{20,60}$/i.test(String(value||'')))throw Error('A valid submission ID is needed.');return String(value)}
+async function idempotent(id){
+ const x=await ddb.send(new GetCommand({TableName:TABLE,Key:{PK:STORE,SK:'IDEMP#'+id},ConsistentRead:true}));
+ return x.Item||null;
+}
+async function submit(data,partial){
+ const id=validId(data.requestId),old=await idempotent(id);
+ if(old)return {id,status:old.status,existing:true};
+ const {boxes}=await load();
+ const check=countShift(data,boxes,{partial});
+ if(!check.ok)return {error:'The counts need attention.',...check};
+ // Defensive: only valid scan or manual observations may change inventory.
+ const now=new Date().toISOString(),status=partial?'PARTIAL':'COMMITTED';
+ const reason=partial?String(data.partialReason||'').trim():null;
+ const tx=[{Put:{TableName:TABLE,Item:{PK:STORE,SK:'IDEMP#'+id,status,at:now},ConditionExpression:'attribute_not_exists(PK)'}},
+ {Put:{TableName:TABLE,Item:{PK:STORE,SK:'SHIFT#'+now+'#'+id,id,status,type:String(data.type).toUpperCase(),cashier:String(data.cashier).trim(),at:now,notes:String(data.notes||'').slice(0,500),partialReason:reason,missing:check.missing,pos:check.pos,warnings:check.warnings,covered:check.covered}}}];
+ for(const row of check.rows){
+  tx.push({Put:{TableName:TABLE,Item:{PK:'SHIFT#'+id,SK:'SCAN#'+String(row.box).padStart(2,'0'),...row,at:now},ConditionExpression:'attribute_not_exists(PK)'}});
+  if(partial||row.source==='EMPTY_SLOT'||row.source==='ALREADY_SOLD_OUT')continue;
+  const prior=boxes[row.box];
+  if(!prior||prior.status!=='ACTIVE')continue;
+  tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'BOX#'+String(row.box).padStart(2,'0')},
+   UpdateExpression:'SET ticket = :next, updatedAt = :now, #status = :status',
+   ConditionExpression:'#bk = :book AND ticket = :prior AND #status = :active',
+   ExpressionAttributeNames:{'#bk':'bookKey','#status':'status'},
+   ExpressionAttributeValues:{':next':row.ticket,':prior':prior.ticket,':book':row.bookKey,':active':'ACTIVE',':status':row.source==='CONFIRMED_EMPTY'?'SOLD_OUT':'ACTIVE',':now':now}}});
+ }
+ if(tx.length>100)throw Error('The shift transaction is too large.');
+ try{await ddb.send(new TransactWriteCommand({TransactItems:tx,ClientRequestToken:id.slice(0,36)}))}
+ catch(e){
+  if(e.name==='TransactionCanceledException'||e.name==='ConditionalCheckFailedException'){
+   const previous=await idempotent(id);
+   if(previous)return {id,status:previous.status,existing:true};
+   throw Error('Inventory changed since the count was checked. Counts must be reviewed again.');
+  }
+  throw e;
+ }
+ return {id,status,pos:check.pos,covered:check.covered,missing:check.missing};
+}
+export const handler=async(event)=>{
+ if((event.requestContext?.http?.method||event.httpMethod)==='OPTIONS')return json(204,{});
+ if(!authenticated(event))return unauthorized();
+ try{
+  const method=event.requestContext?.http?.method||event.httpMethod;
+  const path=event.rawPath||event.path||'/';
+  if(method==='GET'&&path==='/health')return json(200,{status:'ok'});
+  if(method==='GET'&&path==='/state'){
+   const state=await load();
+   const recent=await queryStarts('SHIFT#');
+   return json(200,{...state,recent:recent.slice(-12).reverse().map(({id,type,cashier,status,at,pos})=>({id,type,cashier,status,at,pos}))});
+  }
+  if(method==='POST'&&path==='/scan/resolve'){const b=parseBody(event),{boxes,knownUpcs}=await load();return json(200,resolveScan(b.raw,b.upc,boxes,knownUpcs))}
+  if(method==='POST'&&path==='/shift/check'){const b=parseBody(event),{boxes}=await load();return json(200,countShift(b,boxes,{partial:!!b.partial}))}
+  if(method==='POST'&&path==='/shift/submit'){const r=await submit(parseBody(event),false);return json(r.error?422:200,r)}
+  if(method==='POST'&&path==='/shift/partial'){const r=await submit(parseBody(event),true);return json(r.error?422:200,r)}
+  return json(404,{error:'This action is not available yet.'});
+ }catch(e){console.error('HOLLI request error',e.name,String(e.message||e));return json(400,{error:String(e.message||e)})}
+};
