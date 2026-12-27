@@ -38,14 +38,15 @@ async function submit(data,partial){
  const id=validId(data.requestId),old=await idempotent(id);
  if(old)return {id,status:old.status,existing:true};
  const {boxes}=await load();
- const check=countShift(data,boxes,{partial});
+ const observedState=(await ddb.send(new GetCommand({TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},ConsistentRead:true}))).Item||null;
+ const check=countShift(data,boxes,{partial,lastShiftType:observedState?.lastType||null});
  if(!check.ok)return {error:'The counts need attention.',...check};
  // Defensive: only valid scan or manual observations may change inventory.
  const now=new Date().toISOString(),status=partial?'PARTIAL':'COMMITTED';
- const lastState=partial?null:(await ddb.send(new GetCommand({TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},ConsistentRead:true}))).Item||null;
+ const lastState=partial?null:observedState;
  const reason=partial?String(data.partialReason||'').trim():null;
  const tx=[{Put:{TableName:TABLE,Item:{PK:STORE,SK:'IDEMP#'+id,status,at:now},ConditionExpression:'attribute_not_exists(PK)'}},
- {Put:{TableName:TABLE,Item:{PK:STORE,SK:'SHIFT#'+now+'#'+id,id,status,type:String(data.type).toUpperCase(),cashier:String(data.cashier).trim(),at:now,notes:String(data.notes||'').slice(0,500),partialReason:reason,missing:check.missing,pos:check.pos,warnings:check.warnings,covered:check.covered}}}];
+ {Put:{TableName:TABLE,Item:{PK:STORE,SK:'SHIFT#'+now+'#'+id,id,status,type:String(data.type).toUpperCase(),cashier:String(data.cashier).trim(),at:now,notes:String(data.notes||'').slice(0,500),partialReason:reason,missing:check.missing,pos:check.pos,warnings:check.warnings,acknowledgedDifferences:!!data.acknowledgedDifferences,covered:check.covered}}}];
  if(!partial)tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},UpdateExpression:'SET lastType = :type, lastAt = :at, lastId = :id',ConditionExpression:lastState?.lastAt?'lastAt = :priorAt':'attribute_not_exists(lastAt)',ExpressionAttributeValues:{':type':String(data.type).toUpperCase(),':at':now,':id':id,...(lastState?.lastAt?{':priorAt':lastState.lastAt}:{})}}});
  for(const row of check.rows){
   tx.push({Put:{TableName:TABLE,Item:{PK:'SHIFT#'+id,SK:'SCAN#'+String(row.box).padStart(2,'0'),...row,at:now},ConditionExpression:'attribute_not_exists(PK)'}});
@@ -80,11 +81,11 @@ export const handler=async(event)=>{
   if(method==='GET'&&path==='/health')return json(200,{status:'ok'});
   if(method==='GET'&&path==='/state'){
    const state=await load();
-   const recent=await queryStarts('SHIFT#');
-   return json(200,{...state,recent:recent.slice(-12).reverse().map(({id,type,cashier,status,at,pos})=>({id,type,cashier,status,at,pos}))});
+   const [recent,lastShiftState]=await Promise.all([queryStarts('SHIFT#'),ddb.send(new GetCommand({TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},ConsistentRead:true}))]);
+   return json(200,{...state,shiftContext:{lastType:lastShiftState.Item?.lastType||null,lastAt:lastShiftState.Item?.lastAt||null},recent:recent.slice(-12).reverse().map(({id,type,cashier,status,at,pos})=>({id,type,cashier,status,at,pos}))});
   }
   if(method==='POST'&&path==='/scan/resolve'){const b=parseBody(event),{boxes,knownUpcs}=await load();return json(200,resolveScan(b.raw,b.upc,boxes,knownUpcs))}
-  if(method==='POST'&&path==='/shift/check'){const b=parseBody(event),{boxes}=await load();return json(200,countShift(b,boxes,{partial:!!b.partial}))}
+  if(method==='POST'&&path==='/shift/check'){const b=parseBody(event),{boxes}=await load();const state=await ddb.send(new GetCommand({TableName:TABLE,Key:{PK:STORE,SK:'STATE#SHIFT'},ConsistentRead:true}));return json(200,countShift(b,boxes,{partial:!!b.partial,lastShiftType:state.Item?.lastType||null}))}
   if(method==='POST'&&path==='/shift/submit'){const r=await submit(parseBody(event),false);return json(r.error?422:200,r)}
   if(method==='POST'&&path==='/shift/partial'){const r=await submit(parseBody(event),true);return json(r.error?422:200,r)}
   if(method==='GET'&&path==='/inventory/state'){const [books,games]=await Promise.all([queryStarts('BOOK#'),queryStarts('GAME#')]);return json(200,{books:books.map(({bookKey,game,upc,status,box,qty,receivedAt,activatedAt})=>({bookKey,game,upc,status,box,qty,receivedAt,activatedAt})),games:games.map(({game,upc,price,qty})=>({game,upc,price,qty}))})}
