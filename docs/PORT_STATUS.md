@@ -14,7 +14,7 @@
 | Verification workflow | Added; require green CI |
 | Deployment workflow | Added; manual only; requires AWS role and secret |
 | Historic scan source timestamps, inferred missed shifts | Not ported |
-| Receive Shipment, Activate Pack, Swap Tickets | Not ported |
+| Receive Shipment, Activate Pack, Swap Tickets | First-pass pure validations, transactional Lambda endpoints and Inventory page added; backend integration and device tests pending |
 | Device scanner tests | Not performed |
 | Legacy data migration | Offline manifest preparation implemented; not run; not approved |
 | Security / IAM / pilot setup | Shared store code is only provisional. Production auth pending |
@@ -30,7 +30,7 @@
 1. Fix every GitHub Actions test; validate the SAM/CloudFormation template.
 2. Replace temporary shared-key access with appropriate store authentication or controlled site access.
 3. Create and scope a **HOLLI-specific** GitHub AWS OIDC deployment role, not an unrestricted reuse of SAIL.
-4. Complete inventory workflows and preserve actual scan source timestamp provenance.
+4. Independently validate inventory operations, integrate with migrated records and preserve actual scan source timestamp provenance.
 5. Export and hash the 14 legacy tabs; build migration manifest from verified snapshots and inspect before import.
 6. Validate all recorded positions, pack identities and missing-shift calculations against known examples.
 7. Perform physical USB scanner pilot and independent parallel reconciliation.
@@ -40,4 +40,4 @@
 The repository is currently public. Never commit actual inventory CSVs, private barcodes, access codes, AWS secrets or snapshot JSON. Imported records explicitly carry `origin=GOOGLE_SHEETS_LEGACY_IMPORT` and `baselineVerified=false`. A verified AWS Open count is required before an AWS financial Close.
 
 ## Exception caveat
-The v1.6 Apps Script has more detailed missing Open/Close recovery and inventory history semantics than this initial port. It must remain operational until equivalence is demonstrated.
+The v1.6 Apps Script has more detailed missing Open/Close recovery and inventory history semantics than this initial port. The first-pass inventory operations must not be treated as verified equivalent. It must remain operational until equivalence is demonstrated.
