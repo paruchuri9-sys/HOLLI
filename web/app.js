@@ -97,7 +97,7 @@ async function checkOrSubmit(){
   if(!checked){
    const r=await request('/shift/check',data);
    show('summary',true);showDifferences(r.differences);if(r.register?.totalCents!==null&&r.register){renderPrintReport(r.register,r.pos);show('print-close',r.ok&&type()==='CLOSE')}
-   $('summary').textContent=(r.errors.length?'Needs attention:\n'+r.errors.join('\n'):'All counts were checked.')+(r.warnings.length?'\n\nReview:\n'+r.warnings.join('\n'):'')+(r.pos?'\n\nLottery Scratch-off 
+   $('summary').textContent=(r.errors.length?'Needs attention:\n'+r.errors.join('\n'):'All counts were checked.')+(r.warnings.length?'\n\nReview:\n'+r.warnings.join('\n'):'')+(r.pos?'\n\nLottery Scratch-off '+fmt(r.pos.scratchCents)+'\nLottery Expected '+fmt(r.pos.expectedCents)+'\nLottery Over/Short '+fmt(r.pos.overShortCents):'')+(r.register?.totalCents!==null&&r.register?'\n\nRegister Total (T): '+fmt(r.register.totalCents)+'\nRegister Over/Short (T - C): '+fmt(r.register.overShortCents):'');
    show('ack-panel',r.errors.some(e=>e.includes('acknowledged')||e.includes('reviewed'))||(r.differences||[]).length>0);
    if(r.ok){checked=crypto.randomUUID();$('check').textContent='Submit Shift';message('Counts were checked. Submit may now be selected.')}else message('Some counts need attention.','warning');
   }else{
