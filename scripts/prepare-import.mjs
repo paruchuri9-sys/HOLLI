@@ -42,6 +42,11 @@ for(const g of games){
  if(!/^\d{3}$/.test(g.Game)||!/^\d{12}$/.test(g.UPC_raw))throw Error('Invalid game or UPC for game '+g.Game);
  out.push({PK:'STORE#OLLI',SK:'GAME#'+g.Game,game:g.Game,upc:g.UPC_raw,price:Number(g.Price),qty:Number(g.QtyDefault),direction:g.TicketDirection||'DESCENDING',origin:'GOOGLE_SHEETS_LEGACY_IMPORT'});
 }
+// Active legacy book identities are preserved as explicit source records. There is
+// no inference that their stored ticket positions were actually scanned today.
+for(const item of out.filter(x=>x.SK.startsWith('BOX#')&&x.status==='ACTIVE')){
+ out.push({PK:'STORE#OLLI',SK:'BOOK#'+item.bookKey,bookKey:item.bookKey,game:item.game,prefix:item.prefix,upc:item.upc,qty:item.qty,status:'ACTIVE',box:item.box,origin:'GOOGLE_SHEETS_LEGACY_IMPORT',receivedAt:null,activatedAt:null});
+}
 const hash=text=>createHash('sha256').update(text).digest('hex');
 const manifest={schema:'holli-import-v1',createdAt:new Date().toISOString(),source:{boxesSha256:hash(boxText),gamesSha256:hash(gameText)},counts:{boxes:boxes.length,games:games.length},items:out};
 fs.writeFileSync(resolve(outPath),JSON.stringify(manifest,null,2),{flag:'wx',mode:0o600});
