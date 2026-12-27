@@ -48,7 +48,7 @@ export function countShift(input,boxes,{partial=false}={}){
    if(type==='OPEN'){errors.push('Box '+n+' has an active book. Its ticket count is needed at Open.');continue;}
    if(!o.confirmSoldOut){errors.push('Box '+n+': the sold-out book must be confirmed.');continue;}
    const prev=Number(b.ticket);
-   if(b.ticket===null||!Number.isInteger(prev)||prev<0||prev>=Number(b.qty)){errors.push('Box '+n+': a verified starting ticket count is needed.');continue;}
+   if(b.baselineVerified===false||b.ticket===null||!Number.isInteger(prev)||prev<0||prev>=Number(b.qty)){errors.push('Box '+n+': a verified starting ticket count is needed.');continue;}
    rows.push({box:n,kind,previous:prev,ticket:-1,sold:prev+1,amountCents:(prev+1)*Math.round(Number(b.price)*100),source:'CONFIRMED_EMPTY',bookKey:packKey(b.game,b.prefix)});continue;
   }
   if(b.status!=='ACTIVE'){errors.push('Box '+n+' does not have an active book.');continue;}
@@ -65,7 +65,7 @@ export function countShift(input,boxes,{partial=false}={}){
   }else{errors.push('Box '+n+': an approved count method is needed.');continue;}
   if(ticket<0||ticket>=Number(b.qty)){errors.push('Box '+n+': ticket number is outside the book.');continue;}
   const previous=b.ticket===null||b.ticket===undefined?null:Number(b.ticket);
-  if(type==='CLOSE'&&previous===null){errors.push('Box '+n+': a verified opening position is needed.');continue;}
+  if(type==='CLOSE'&&(previous===null||b.baselineVerified===false)){errors.push('Box '+n+': a verified opening position is needed.');continue;}
   const sold=type==='CLOSE'?previous-ticket:0;
   if(type==='CLOSE'&&(sold<0||sold>Number(b.qty))){errors.push('Box '+n+': a pack change or an invalid ticket movement was found.');continue;}
   if(type==='OPEN'&&previous!==null&&previous!==ticket)warnings.push('Box '+n+': the count differs from the last saved position. Review is needed.');
