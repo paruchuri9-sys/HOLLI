@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HOLLI | Inventory</title><link rel="stylesheet" href="style.css"></head><body>
+<header class="header"><div><strong>OLLI Lottery Manager</strong><span class="header-sub">Inventory</span></div><a href="index.html" style="color:white">← My Shift</a></header>
+<main><div class="top"><div><h1>Inventory</h1><p>Books can be received, assigned, or swapped here.</p></div><label>Cashier <input id="cashier" placeholder="Name" autocomplete="off"></label></div>
+<div class="panel"><div class="buttons"><button class="secondary inv-tab" data-panel="receive-panel">Receive Shipment</button><button class="secondary inv-tab" data-panel="activate-panel">Activate Pack</button><button class="secondary inv-tab" data-panel="swap-panel">Swap Tickets</button></div></div>
+<div class="panel inv-panel" id="receive-panel"><h2>Receive Shipment</h2><p>The receipt barcode and both barcodes from every book are needed. Books will not be activated automatically.</p>
+<label>Shipment receipt barcode <input id="receipt" autocomplete="off" placeholder="Scan receipt"></label>
+<label>Scan book barcode <input id="receive-scan" autocomplete="off" placeholder="Short or long barcode"></label><p class="muted">Either barcode may be scanned first. One barcode at a time.</p>
+<div id="receive-items" class="message">No books were scanned yet.</div><button id="receive-clear" class="secondary">Clear unsaved scans</button><div class="actions"><button id="receive-check">Check Shipment</button><button id="receive-submit" class="secondary" disabled>Save Shipment</button></div></div>
+<div class="panel inv-panel hidden" id="activate-panel"><h2>Activate Pack</h2><p>A received book may be assigned to an empty box. This is an internal assignment, not an Arkansas Lottery terminal activation.</p>
+<label>Box number <input id="act-box" inputmode="numeric" placeholder="1 to 16"></label>
+<label>Short barcode <input id="act-upc" inputmode="numeric" placeholder="12 digits"></label>
+<label>Long barcode <input id="act-long" inputmode="numeric" placeholder="22 digits"></label>
+<label>Confirm the number of tickets <input id="act-qty" inputmode="numeric" placeholder="Book quantity"></label>
+<label><input type="checkbox" id="act-sold" style="width:auto;display:inline"> A previous book in this box was sold out</label>
+<div class="actions"><button id="act-check">Check Activation</button><button id="act-submit" class="secondary" disabled>Activate Book</button></div></div>
+<div class="panel inv-panel hidden" id="swap-panel"><h2>Swap Tickets</h2><p>An open shift must be closed first. Each outgoing book must have its last reconciled ticket position.</p>
+<div id="swap-rows"></div><button id="swap-add" class="secondary">Add Another Box</button><label>Notes (optional)<textarea id="swap-notes" rows="2"></textarea></label>
+<div class="actions"><button id="swap-check">Check Swap</button><button id="swap-submit" class="secondary" disabled>Save Swap</button></div></div>
+<div id="response" class="panel hidden" role="status" aria-live="polite"></div>
+<p><a href="index.html">← Return to My Shift</a></p>
+</main><script type="module" src="inventory.js"></script></body></html>
