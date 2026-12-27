@@ -50,10 +50,10 @@ async function submit(data,partial){
   const prior=boxes[row.box];
   if(!prior||prior.status!=='ACTIVE')continue;
   tx.push({Update:{TableName:TABLE,Key:{PK:STORE,SK:'BOX#'+String(row.box).padStart(2,'0')},
-   UpdateExpression:'SET ticket = :next, updatedAt = :now, #status = :status',
+   UpdateExpression:'SET ticket = :next, updatedAt = :now, baselineVerified = :verified, #status = :status',
    ConditionExpression:'#bk = :book AND ticket = :prior AND #status = :active',
    ExpressionAttributeNames:{'#bk':'bookKey','#status':'status'},
-   ExpressionAttributeValues:{':next':row.ticket,':prior':prior.ticket,':book':row.bookKey,':active':'ACTIVE',':status':row.source==='CONFIRMED_EMPTY'?'SOLD_OUT':'ACTIVE',':now':now}}});
+   ExpressionAttributeValues:{':next':row.ticket,':prior':prior.ticket,':book':row.bookKey,':active':'ACTIVE',':status':row.source==='CONFIRMED_EMPTY'?'SOLD_OUT':'ACTIVE',':verified':true,':now':now}}});
  }
  if(tx.length>100)throw Error('The shift transaction is too large.');
  try{await ddb.send(new TransactWriteCommand({TransactItems:tx,ClientRequestToken:id.slice(0,36)}))}
