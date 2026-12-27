@@ -32,7 +32,7 @@ export function money(value,label){
  return Math.round(n*100);
 }
 export function countShift(input,boxes,{partial=false,lastShiftType=null}={}){
- const errors=[],warnings=[],rows=[],seen=new Set();const type=String(input.type||'').toUpperCase();
+ const errors=[],warnings=[],rows=[],differences=[],seen=new Set();const type=String(input.type||'').toUpperCase();
  if(!['OPEN','CLOSE'].includes(type))errors.push('An Open or Close selection is needed.');
  if(!String(input.cashier||'').trim()||String(input.cashier).trim().length<2)errors.push('Cashier name is needed.');
  const observations=Array.isArray(input.observations)?input.observations:[];
@@ -68,13 +68,17 @@ export function countShift(input,boxes,{partial=false,lastShiftType=null}={}){
   if(type==='CLOSE'&&(previous===null||b.baselineVerified===false)){errors.push('Box '+n+': a verified opening position is needed.');continue;}
   const sold=type==='CLOSE'?previous-ticket:0;
   if(type==='CLOSE'&&(sold<0||sold>Number(b.qty))){errors.push('Box '+n+': a pack change or an invalid ticket movement was found.');continue;}
-  if(type==='OPEN'&&previous!==null&&previous!==ticket)warnings.push('Box '+n+': the count differs from the last saved position. Review is needed.');
+  if(type==='OPEN'&&previous!==null&&previous!==ticket)differences.push({box:n,previous,current:ticket,
+   sourceType:b.lastCountType||null,sourceAt:b.lastCountAt||b.updatedAt||null,
+   sourceMethod:b.lastCountSource||b.origin||'UNKNOWN',
+   isActualScan:b.lastCountSource==='SCAN_LONG'});
   rows.push({box:n,kind,previous,ticket,sold,amountCents:sold*Math.round(Number(b.price)*100),source:kind==='MANUAL'?'MANUAL':'SCAN_LONG',raw,reason,bookKey:packKey(b.game,b.prefix),scannedAt:String(o.scannedAt||'')});
  }
  const missing=Array.from({length:BOX_COUNT},(_,i)=>i+1).filter(n=>!seen.has(n));
+ if(differences.length)warnings.push(differences.length+' of 16 boxes differ from the last saved ticket position. Review the dated box details.');
  if(!partial&&missing.length)errors.push(missing.length+' boxes still need counting: '+missing.join(', ')+'.');
  if(!partial&&type==='CLOSE'&&lastShiftType&&lastShiftType!=='OPEN')errors.push('A verified Open count was not recorded for this shift. The count may be saved as Partial, but sales cannot be assigned to this cashier.');
- if(!partial&&type==='OPEN'&&warnings.some(w=>w.includes('last saved position'))&&!input.acknowledgedDifferences)errors.push('Ticket differences need to be reviewed and acknowledged before opening the shift.');
+ if(!partial&&type==='OPEN'&&differences.length>0&&!input.acknowledgedDifferences)errors.push('Ticket differences need to be reviewed and acknowledged before opening the shift.');
  if(!partial&&type==='OPEN'&&lastShiftType==='OPEN'&&!input.acknowledgedDifferences)errors.push('The previous Close was not recorded. The new Open must be reviewed before saving.');
  if(partial&&observations.length===0)errors.push('At least one box count is needed.');
  let pos=null;
@@ -86,6 +90,6 @@ export function countShift(input,boxes,{partial=false,lastShiftType=null}={}){
   }catch(e){errors.push(e.message)}
  }
  if(partial&&String(input.partialReason||'').trim().length<3)errors.push('A reason is needed to save a partial count.');
- return {ok:errors.length===0,errors,warnings,rows,missing,pos,partial,covered:seen.size};
+ return {ok:errors.length===0,errors,warnings,differences,rows,missing,pos,partial,covered:seen.size};
 }
 export function defaultQty(price){return countsByPrice[Number(price)]??null}
