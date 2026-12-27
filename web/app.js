@@ -1,0 +1,107 @@
+let apiUrl='',storeKey='',boxes={},observations={},selected=1,checked=null,pendingRaw=null,working=false;
+const $=id=>document.getElementById(id);
+const FIELDS=['online','onlineCash','lt','ht','noTax'];
+const DRAFT='HOLLI-DRAFT-v1';
+const type=()=>document.querySelector('input[name="type"]:checked').value;
+function show(id,visible){$(id).classList.toggle('hidden',!visible)}
+function message(text,kind=''){const el=$('scan-message');el.textContent=text;el.className='message '+kind}
+function recheck(){checked=null;$('check').textContent='Check Counts';$('summary').textContent='';show('summary',false);draft();draw()}
+function draft(){
+ const d={cashier:$('cashier').value,type:type(),observations,notes:$('notes').value,pos:Object.fromEntries(FIELDS.map(k=>[k,$(k).value]))};
+ localStorage.setItem(DRAFT,JSON.stringify(d));
+}
+function restore(){
+ try{const d=JSON.parse(localStorage.getItem(DRAFT)||'{}');$('cashier').value=d.cashier||'';observations=d.observations||{};$('notes').value=d.notes||'';if(d.type)document.querySelector('input[name="type"][value="'+d.type+'"]').checked=true;for(const k of FIELDS)$(k).value=d.pos?.[k]||''}catch{}
+ show('pos-panel',type()==='CLOSE');
+}
+function draw(){
+ const grid=$('grid');grid.replaceChildren();
+ for(let n=1;n<=16;n++){
+  const o=observations[n],state=o?(o.kind==='EMPTY'?'empty':o.kind==='MANUAL'?'manual':'scanned'):'pending';
+  const tile=document.createElement('button');tile.type='button';tile.className='tile '+state+(selected===n?' active':'');
+  tile.setAttribute('aria-label','Box '+n+', '+(o?(o.kind==='EMPTY'?'empty':o.kind==='MANUAL'?'entered by hand':'scanned'):'not scanned'));
+  const number=document.createElement('strong');number.textContent='Box '+n;const status=document.createElement('span');status.className='status';status.textContent=state==='pending'?'Not scanned':state==='scanned'?'✓ Scanned':state==='manual'?'✎ By hand':'Empty';
+  const value=document.createElement('span');value.className='ticket';value.textContent=o?.kind==='EMPTY'?'Empty':o?.ticket===undefined?'—':String(o.ticket).padStart(3,'0');
+  tile.append(number,value,status);tile.onclick=()=>{selected=n;$('selected-label').textContent='Box '+n+' is selected.';draw()};grid.append(tile);
+ }
+ const done=Object.keys(observations).length;$('count').textContent=done+' of 16 done';$('left').textContent=(16-done)+' left';$('bar').style.width=done/16*100+'%';
+}
+async function request(path,body){
+ const r=await fetch(apiUrl+path,{method:body?'POST':'GET',headers:{'content-type':'application/json','x-store-key':storeKey},body:body?JSON.stringify(body):undefined});
+ const result=await r.json();if(!r.ok)throw Error(result.error||'Connection failed');return result;
+}
+function payload(extra={}){
+ return {cashier:$('cashier').value.trim(),type:type(),notes:$('notes').value,observations:Object.values(observations),...Object.fromEntries(FIELDS.map(k=>[k,$(k).value])),...extra};
+}
+async function processScan(raw,upc){
+ if(working)return;working=true;
+ try{
+  const result=await request('/scan/resolve',{raw,upc});
+  if(result.status==='SHORT_NEEDED'){pendingRaw=raw;show('short-panel',true);message(result.message,'warning');$('short').focus();return}
+  show('short-panel',false);pendingRaw=null;
+  if(result.status!=='MATCHED'){message(result.message||'The scan could not be counted.','error');return}
+  const n=result.box,prior=observations[n];
+  if(prior&&prior.raw===result.raw){message('Box '+n+' was already counted.');return}
+  if(prior&&!confirm('Box '+n+' was already counted. Should its count be replaced?'))return;
+  observations[n]={box:n,kind:'SCAN',ticket:result.ticket,raw:result.raw,scannedAt:new Date().toISOString()};
+  selected=n;message('✓ Box '+n+' was scanned. Ticket '+String(result.ticket).padStart(3,'0')+'.');recheck();
+ }catch(e){message(e.message,'error')}finally{working=false;if(!pendingRaw)$('scan').focus()}
+}
+function saveManual(){
+ const s=$('manual-ticket').value.trim(),reason=$('manual-reason').value.trim();
+ if(!/^\d{1,3}$/.test(s)||reason.length<3)return message('A ticket number and reason are needed.','warning');
+ if(!boxes[selected]||boxes[selected].status!=='ACTIVE')return message('An active book was not found in this box.','error');
+ if(Number(s)>=Number(boxes[selected].qty))return message('The ticket number is outside this book.','error');
+ observations[selected]={box:selected,kind:'MANUAL',ticket:Number(s),reason};
+ show('box-edit',false);message('Box '+selected+' was entered by hand.');recheck();
+}
+async function checkOrSubmit(){
+ if(working)return;working=true;
+ try{
+  const data=payload();
+  if(!checked){
+   const r=await request('/shift/check',data);
+   show('summary',true);
+   $('summary').textContent=(r.errors.length?'Needs attention:\n'+r.errors.join('\n'):'All counts were checked.')+(r.warnings.length?'\n\nReview:\n'+r.warnings.join('\n'):'')+(r.pos?'\n\nScratch-off $'+(r.pos.scratchCents/100).toFixed(2)+'\nExpected $'+(r.pos.expectedCents/100).toFixed(2)+'\nOver / Short $'+(r.pos.overShortCents/100).toFixed(2):'');
+   if(r.ok){checked=crypto.randomUUID();$('check').textContent='Submit Shift';message('Counts were checked. Submit may now be selected.')}else message('Some counts need attention.','warning');
+  }else{
+   const result=await request('/shift/submit',{...data,requestId:checked});
+   if(result.error)throw Error(result.errors?.join('; ')||result.error);
+   message('Shift was saved.','');
+   alert('Shift was saved.');
+   observations={};checked=null;localStorage.removeItem(DRAFT);$('check').textContent='Check Counts';show('summary',false);for(const k of FIELDS)$(k).value='';await load();
+  }
+ }catch(e){message(e.message,'error')}finally{working=false}
+}
+async function savePartial(){
+ if(!confirm('This count is incomplete. No ticket positions or sales will be updated. Save it for review?'))return;
+ try{
+  const data=payload({partialReason:$('partial-reason').value.trim(),requestId:crypto.randomUUID()});
+  const r=await request('/shift/partial',data);if(r.error)throw Error(r.errors?.join('; ')||r.error);
+  message('Partial count was saved for review.');show('partial-panel',false);alert('Partial count was saved for review.');
+ }catch(e){message(e.message,'error')}
+}
+async function load(){
+ const state=await request('/state');boxes=state.boxes||{};draw();
+}
+async function start(){
+ try{const config=await fetch('config.json',{cache:'no-store'}).then(x=>x.json());apiUrl=String(config.apiUrl||'').replace(/\/$/,'');if(!apiUrl)throw Error('The server address has not been configured.');
+ storeKey=sessionStorage.getItem('HOLLI_STORE_KEY')||prompt('Store access code')||'';
+ if(!storeKey)throw Error('A store access code is needed.');
+ sessionStorage.setItem('HOLLI_STORE_KEY',storeKey);restore();await load();message('Scanner ready. A ticket may be scanned.');
+ }catch(e){message(e.message,'error');return}
+ $('scan').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const raw=$('scan').value.trim();$('scan').value='';if(raw)processScan(raw)}});
+ $('short').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('short-check').click()}});
+ $('short-check').onclick=()=>{const upc=$('short').value.trim();$('short').value='';if(pendingRaw)processScan(pendingRaw,upc)};
+ $('short-cancel').onclick=()=>{pendingRaw=null;show('short-panel',false);$('scan').focus()};
+ $('manual').onclick=()=>{show('empty-edit',false);show('box-edit',true);$('edit-title').textContent='Box '+selected+' count';$('manual-ticket').focus()};
+ $('save-manual').onclick=saveManual;
+ $('mark-empty').onclick=()=>{show('box-edit',false);show('empty-edit',true);$('empty-title').textContent='Box '+selected+' empty';$('empty-hint').textContent=boxes[selected]?.status==='ACTIVE'?'This box has an active book. At Close, a sold-out book must be confirmed.':'This box was already empty.'};
+ $('save-empty').onclick=()=>{if(boxes[selected]?.status==='ACTIVE'&&(type()!=='CLOSE'||!$('confirm-sold').checked))return message('A sold-out book must be confirmed at Close.','warning');observations[selected]={box:selected,kind:'EMPTY',confirmSoldOut:!!$('confirm-sold').checked};show('empty-edit',false);$('confirm-sold').checked=false;message('Box '+selected+' was marked empty.');recheck()};
+ $('rescan').onclick=()=>{delete observations[selected];recheck();message('Box '+selected+' is ready to be scanned.');$('scan').focus()};
+ $('check').onclick=checkOrSubmit;$('partial').onclick=()=>show('partial-panel',true);$('cancel-partial').onclick=()=>show('partial-panel',false);$('confirm-partial').onclick=savePartial;
+ for(const field of ['cashier','notes',...FIELDS])$(field).addEventListener('input',recheck);
+ document.querySelectorAll('input[name="type"]').forEach(r=>r.addEventListener('change',()=>{show('pos-panel',type()==='CLOSE');recheck()}));
+ $('scan').focus();
+}
+start();
