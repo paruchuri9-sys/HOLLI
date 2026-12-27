@@ -27,7 +27,7 @@ test('Close computes cents without floating-point drift',()=>{
 });
 test('OPEN checks differences but does not record sales',()=>{
  const observations=Array.from({length:16},(_,i)=>({box:i+1,kind:'MANUAL',ticket:'029',reason:'Barcode damaged'}));
- const r=countShift({type:'OPEN',cashier:'Jane',observations},boxes);
+ const r=countShift({type:'OPEN',cashier:'Jane',observations,acknowledgedDifferences:true},boxes);
  assert.equal(r.ok,true);assert.equal(r.pos,null);
 });
 test('partial count is never marked as a completed shift',()=>{
