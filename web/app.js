@@ -5,7 +5,7 @@ const DRAFT='HOLLI-DRAFT-v1';
 const type=()=>document.querySelector('input[name="type"]:checked').value;
 function show(id,visible){$(id).classList.toggle('hidden',!visible)}
 function message(text,kind=''){const el=$('scan-message');el.textContent=text;el.className='message '+kind}
-function recheck(){checked=null;$('check').textContent='Check Counts';$('summary').textContent='';show('summary',false);draft();draw()}
+function recheck(){checked=null;show('difference-details',false);$('check').textContent='Check Counts';$('summary').textContent='';show('summary',false);draft();draw()}
 function draft(){
  const d={cashier:$('cashier').value,type:type(),observations,notes:$('notes').value,pos:Object.fromEntries(FIELDS.map(k=>[k,$(k).value]))};
  localStorage.setItem(DRAFT,JSON.stringify(d));
@@ -55,15 +55,29 @@ function saveManual(){
  observations[selected]={box:selected,kind:'MANUAL',ticket:Number(s),reason};
  show('box-edit',false);message('Box '+selected+' was entered by hand.');recheck();
 }
+function showDifferences(list){
+ const host=$('difference-details');host.replaceChildren();
+ if(!list?.length){show('difference-details',false);return}
+ const heading=document.createElement('h3');heading.textContent=list.length+' box(es) have different ticket counts.';
+ const detail=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Show ticket differences and last count times';detail.append(summary);
+ for(const d of list){
+  const p=document.createElement('p');
+  let source=d.sourceType==='OPEN'||d.sourceType==='CLOSE'?d.sourceType+' Shift':d.sourceMethod==='MANUAL'?'Manual count':'Saved inventory position (not a verified scan)';
+  let at=d.sourceAt?new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(d.sourceAt)):'Time not recorded';
+  p.textContent='Box '+d.box+': '+String(d.previous).padStart(3,'0')+' → '+String(d.current).padStart(3,'0')+'. Last source: '+source+'; '+at+'.';
+  detail.append(p);
+ }
+ host.append(heading,detail);show('difference-details',true);
+}
 async function checkOrSubmit(){
  if(working)return;working=true;
  try{
   const data=payload();
   if(!checked){
    const r=await request('/shift/check',data);
-   show('summary',true);
+   show('summary',true);showDifferences(r.differences);
    $('summary').textContent=(r.errors.length?'Needs attention:\n'+r.errors.join('\n'):'All counts were checked.')+(r.warnings.length?'\n\nReview:\n'+r.warnings.join('\n'):'')+(r.pos?'\n\nScratch-off $'+(r.pos.scratchCents/100).toFixed(2)+'\nExpected $'+(r.pos.expectedCents/100).toFixed(2)+'\nOver / Short $'+(r.pos.overShortCents/100).toFixed(2):'');
-   show('ack-panel',r.errors.some(e=>e.includes('acknowledged')||e.includes('reviewed'))||r.warnings.some(w=>w.includes('last saved position')));
+   show('ack-panel',r.errors.some(e=>e.includes('acknowledged')||e.includes('reviewed'))||(r.differences||[]).length>0);
    if(r.ok){checked=crypto.randomUUID();$('check').textContent='Submit Shift';message('Counts were checked. Submit may now be selected.')}else message('Some counts need attention.','warning');
   }else{
    const result=await request('/shift/submit',{...data,requestId:checked});
