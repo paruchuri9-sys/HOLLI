@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#142b48"><title>HOLLI | My Shift</title><link rel="stylesheet" href="style.css"></head><body>
+<header class="header"><div><strong>OLLI Lottery Manager</strong><span class="header-sub">My Shift</span></div><span><a href="inventory.html" style="color:white;margin-right:18px">Inventory</a> OLLI Liquor</span></header>
+<main>
+<div class="top"><div><h1>My Shift</h1><p>Tickets may be scanned in any order. Green means done.</p></div><div class="identity"><label>Cashier <input id="cashier" autocomplete="off" placeholder="Name"></label><fieldset class="toggle"><legend>Shift</legend><label><input type="radio" name="type" value="OPEN" checked> Open</label><label><input type="radio" name="type" value="CLOSE"> Close</label></fieldset></div></div>
+<div class="layout">
+<section class="left">
+<div class="panel"><h2>Scan ticket</h2><p class="muted">One long barcode at a time.</p><input id="scan" class="big-input" autocomplete="off" inputmode="numeric" placeholder="Scanner ready…"><div id="scan-message" class="message" role="status" aria-live="polite">A barcode may be scanned now.</div>
+<div id="short-panel" class="hidden short-panel"><strong>The short barcode is needed.</strong><label>Short barcode <input id="short" inputmode="numeric" autocomplete="off" placeholder="Scan short barcode"></label><button id="short-check" class="secondary">Check short barcode</button><button id="short-cancel" class="link-button">Cancel</button></div></div>
+<div class="panel"><h2>Box changes</h2><p class="muted">A box may be selected in the grid.</p><div class="buttons"><button id="mark-empty" class="amber">Mark Empty</button><button id="manual" class="secondary">Enter Manually</button><button id="rescan" class="secondary">Rescan Box</button></div>
+<div id="box-edit" class="hidden editor"><strong id="edit-title">Box</strong><label>Ticket number <input id="manual-ticket" inputmode="numeric" placeholder="000"></label><label>Reason <input id="manual-reason" placeholder="Why was it entered by hand?"></label><button id="save-manual">Save Count</button></div>
+<div id="empty-edit" class="hidden editor"><strong id="empty-title">Box</strong><p id="empty-hint"></p><label><input type="checkbox" id="confirm-sold"> The book was sold out during this shift</label><button id="save-empty">Save Empty</button></div></div>
+<div class="panel"><label class="notes-label">Notes <span class="muted">(optional)</span><textarea id="notes" rows="3" placeholder="Notes may be added here."></textarea></label></div>
+</section>
+<section class="right">
+<div class="panel"><div class="progress-head"><h2 id="count">0 of 16 done</h2><strong id="left">16 left</strong></div><div class="track"><div id="bar" class="bar"></div></div><div id="grid" class="grid"></div><p id="selected-label" class="muted">Box 1 is selected.</p><div class="legend"><span>⬜ Not scanned</span><span>🟩 Scanned</span><span>🟦 By hand</span><span>🟨 Empty</span><span>🟥 Needs help</span></div></div>
+<div id="pos-panel" class="panel hidden"><h2>POS amounts</h2><p class="muted">Every amount is needed for Close, including $0.00.</p><div class="pos-grid"><label>Online Sales <input id="online" inputmode="decimal" placeholder="Not entered"></label><label>Online Cashes <input id="onlineCash" inputmode="decimal" placeholder="Not entered"></label><label>LT Cashes <input id="lt" inputmode="decimal" placeholder="Not entered"></label><label>HT Cashes <input id="ht" inputmode="decimal" placeholder="Not entered"></label><label>No Tax / POS <input id="noTax" inputmode="decimal" placeholder="Not entered"></label></div></div>
+<div id="register-panel" class="panel hidden">
+<h2>Daily Closing Report</h2><p class="muted">The register report is separate from lottery totals. The date and cashier will be saved with the shift.</p>
+<div class="pos-grid">
+<label>Report Date <input id="report-date" type="date"></label>
+<label>Close Cash (C) <input id="closeCash" inputmode="decimal" placeholder="Not entered"></label>
+<label>Cash <input id="cash" inputmode="decimal" placeholder="Not entered"></label>
+<label>Card <input id="card" inputmode="decimal" placeholder="Not entered"></label>
+<label>Check <input id="checkAmount" inputmode="decimal" placeholder="Not entered"></label>
+<label>Pay Out <span class="muted">(optional)</span><input id="payOut" inputmode="decimal" placeholder="Not entered"></label>
+</div>
+<p class="muted">No Tax / POS is entered in the POS amounts above and will also appear on this report.</p>
+<div id="register-preview" class="message">Total (T) and Over/Short (T − C) will be calculated.</div>
+</div>
+<div id="recent-close-panel" class="panel hidden"><h2>Recent Closing Reports</h2><p class="muted">A saved closing report may be opened and printed again.</p><div id="recent-close-list"></div></div><div id="summary" class="panel hidden" role="status" aria-live="polite"></div><div id="difference-details" class="panel hidden"></div><div id="ack-panel" class="panel hidden"><label><input type="checkbox" id="ack" style="width:auto;display:inline"> The ticket differences or missing previous Close were reviewed.</label></div>
+<div class="actions"><button id="print-close" class="secondary hidden" type="button">Print Closing Report</button><button id="check" class="primary">Check Counts</button><button id="partial" class="secondary">Save Partial</button></div>
+<div id="partial-panel" class="panel hidden"><h3>Save Partial</h3><label>Why is the count incomplete? <input id="partial-reason" placeholder="Reason"></label><button id="confirm-partial" class="secondary">Save Partial Count</button><button id="cancel-partial" class="link-button">Cancel</button></div>
+</section>
+</div>
+<section id="print-report" class="hidden" aria-label="Printable daily closing report"></section><footer>Changes are saved only after submission. Pending scans are held on this device.</footer>
+</main><script type="module" src="app.js"></script></body></html>
