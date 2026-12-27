@@ -3,6 +3,7 @@
  * Pack identity = game + first 9 long-barcode digits.
  * The scan's ticket position is digits 10-12 (zero based slice(9,12)).
  */
+import {calculateClosingReport} from './closing-report.mjs';
 export const BOX_COUNT=16;
 const countsByPrice={1:200,2:150,3:100,5:60,10:30,20:30};
 export function packKey(game,prefix){return String(game)+'-'+String(prefix)}
@@ -81,8 +82,10 @@ export function countShift(input,boxes,{partial=false,lastShiftType=null}={}){
  if(!partial&&type==='OPEN'&&differences.length>0&&!input.acknowledgedDifferences)errors.push('Ticket differences need to be reviewed and acknowledged before opening the shift.');
  if(!partial&&type==='OPEN'&&lastShiftType==='OPEN'&&!input.acknowledgedDifferences)errors.push('The previous Close was not recorded. The new Open must be reviewed before saving.');
  if(partial&&observations.length===0)errors.push('At least one box count is needed.');
- let pos=null;
+ let pos=null,register=null;
  if(type==='CLOSE'&&!partial){
+  const closing=calculateClosingReport(input.registerReport,input.noTax);
+  errors.push(...closing.errors);warnings.push(...closing.warnings);register=closing.report;
   try{
    const online=money(input.online,'Online Sales'),onlineCash=money(input.onlineCash,'Online Cashes'),lt=money(input.lt,'LT Cashes'),ht=money(input.ht,'HT Cashes'),noTax=money(input.noTax,'No Tax / POS');
    const scratch=rows.reduce((sum,r)=>sum+r.amountCents,0),cashes=onlineCash+lt+ht,expected=scratch+online-cashes;
@@ -90,6 +93,6 @@ export function countShift(input,boxes,{partial=false,lastShiftType=null}={}){
   }catch(e){errors.push(e.message)}
  }
  if(partial&&String(input.partialReason||'').trim().length<3)errors.push('A reason is needed to save a partial count.');
- return {ok:errors.length===0,errors,warnings,differences,rows,missing,pos,partial,covered:seen.size};
+ return {ok:errors.length===0,errors,warnings,differences,rows,missing,pos,register,partial,covered:seen.size};
 }
 export function defaultQty(price){return countsByPrice[Number(price)]??null}
